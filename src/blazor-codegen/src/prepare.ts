@@ -108,6 +108,32 @@ function getBasicProps(asset: StaticAsset, targetDir: string) {
   };
 }
 
+function getStem(fileName: string) {
+  return fileName.replace(/\.(wasm|dll|pdb)$/, "");
+}
+
+/**
+ * With fingerprinting (e.g., .NET 10) the assembly and its symbols file
+ * receive different hashes, e.g., MyPilet.abc123.wasm vs. MyPilet.xyz789.pdb.
+ * The runtime resolves the symbols by swapping the extension of the assembly,
+ * so the symbols file is emitted using the name of its assembly.
+ */
+function alignSymbolNames(
+  assemblies: DerivedAssets["assemblies"],
+  symbols: DerivedAssets["symbols"],
+) {
+  symbols.forEach((symbol) => {
+    const stem = getStem(symbol.id);
+    const assembly = assemblies.find((m) => getStem(m.id) === stem);
+
+    if (assembly) {
+      symbol.name = `${getStem(assembly.name)}.pdb`;
+      symbol.target = `${getStem(assembly.target)}.pdb`;
+      symbol.fingerprint = assembly.fingerprint;
+    }
+  });
+}
+
 function getAssets(
   targetDir: string,
   manifest: BlazorJsonManifest | BlazorRuntimeManifest,
@@ -211,6 +237,8 @@ function getAssets(
       }
     });
 
+    alignSymbolNames(assemblies, symbols);
+
     return {
       assemblies,
       symbols,
@@ -303,6 +331,8 @@ function getAssets(
         }
       }
     });
+
+    alignSymbolNames(assemblies, symbols);
 
     return {
       assemblies,
