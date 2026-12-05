@@ -1,10 +1,9 @@
-import glob from "glob";
+import { glob } from "glob";
 import { basename, dirname, resolve } from "path";
 import { readFile } from "fs/promises";
 import { XMLParser } from "fast-xml-parser";
 
 import { configuration, pajson, swajson } from "./constants";
-import type { ProjectConfig } from "./types";
 
 function getProjectName(Project: any): string | undefined {
   if (typeof Project.PropertyGroup === "object" && Project.PropertyGroup) {
@@ -179,58 +178,53 @@ async function readProject(path: string) {
   return result;
 }
 
-export function getProjectConfig(projectDir: string) {
-  return new Promise<ProjectConfig>((resolvePromise, rejectPromise) => {
-    glob(`${projectDir}/*.csproj`, (err, matches) => {
-      if (!!err || !matches || matches.length === 0) {
-        return rejectPromise(
-          new Error(`Project file not found. Details: ${err}`),
-        );
-      }
+export async function getProjectConfig(projectDir: string) {
+  try {
+    const matches = await glob(`${projectDir}/*.csproj`);
 
-      if (matches.length > 1) {
-        return rejectPromise(
-          new Error(
-            `Only one project file is allowed. You have: ${JSON.stringify(
-              matches,
-              null,
-              2,
-            )}`,
-          ),
-        );
-      }
+    if (!matches || matches.length === 0) {
+      throw new Error(`No matches for the project file.`);
+    }
 
-      const path = matches[0];
-      const defaultAssetName = basename(path).replace(".csproj", "");
+    if (matches.length > 1) {
+      throw new Error(
+        `Only one project file is allowed. You have: ${JSON.stringify(
+          matches,
+          null,
+          2,
+        )}`,
+      );
+    }
 
-      readProject(path)
-        .then((result) => {
-          if (!result.targetFramework) {
-            throw new Error(
-              'The project file does not specify a "TargetFramework" property.',
-            );
-          }
+    const path = matches[0];
+    const defaultAssetName = basename(path).replace(".csproj", "");
+    const result = await readProject(path);
 
-          return {
-            projectDir: result.projectDir,
-            configDir: resolve(projectDir, result.configDir ?? ""),
-            objectsDir: resolve(projectDir, "obj"),
-            paFile: resolve(projectDir, "obj", pajson),
-            swaFile: resolve(
-              projectDir,
-              "obj",
-              configuration,
-              result.targetFramework,
-              swajson,
-            ),
-            sharedDependencies: result.sharedDependencies,
-            targetFramework: result.targetFramework,
-            priority: result.priority ?? "undefined",
-            kind: result.kind ?? "local",
-            projectName: result.projectName ?? defaultAssetName,
-          };
-        })
-        .then(resolvePromise, rejectPromise);
-    });
-  });
+    if (!result.targetFramework) {
+      throw new Error(
+        'The project file does not specify a "TargetFramework" property.',
+      );
+    }
+
+    return {
+      projectDir: result.projectDir,
+      configDir: resolve(projectDir, result.configDir ?? ""),
+      objectsDir: resolve(projectDir, "obj"),
+      paFile: resolve(projectDir, "obj", pajson),
+      swaFile: resolve(
+        projectDir,
+        "obj",
+        configuration,
+        result.targetFramework,
+        swajson,
+      ),
+      sharedDependencies: result.sharedDependencies,
+      targetFramework: result.targetFramework,
+      priority: result.priority ?? "undefined",
+      kind: result.kind ?? "local",
+      projectName: result.projectName ?? defaultAssetName,
+    };
+  } catch (err) {
+    throw new Error(`Project file not found. Details: ${err}`);
+  }
 }
